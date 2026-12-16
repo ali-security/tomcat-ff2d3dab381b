@@ -141,8 +141,9 @@ public class TestRequestPostSizeOverflow extends TomcatBaseTest {
     }
 
     /**
-     * Where an earlier part is within maxPostSize that part may be published,
-     * but the part that exceeds the limit must not be.
+     * Where an earlier part is within maxPostSize the part that exceeds the
+     * limit must still not be published. Since a failed upload is cleaned up
+     * explicitly, none of the parts remain published.
      */
     @Test
     public void testOnlyPartsWithinTheLimitAreExposed() throws Exception {
@@ -150,7 +151,7 @@ public class TestRequestPostSizeOverflow extends TomcatBaseTest {
         String body = doMultipartRequest(30, new int[] { 4, 64 });
 
         Assert.assertTrue(body, body.contains("getParts=IllegalStateException"));
-        Assert.assertEquals(body, "published=1", getPublished(body));
+        Assert.assertEquals(body, "published=0", getPublished(body));
     }
 
     /**
