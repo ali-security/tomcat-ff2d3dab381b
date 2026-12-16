@@ -1019,9 +1019,15 @@ public abstract class Http2TestBase extends TomcatBaseTest {
         private ByteBuffer bodyBuffer = null;
         private long bytesRead;
         private volatile HpackDecoder hpackDecoder = null;
+        private volatile boolean ackSettings = true;
 
         public void setTraceBody(boolean traceBody) {
             this.traceBody = traceBody;
+        }
+
+
+        public void setAckSettings(boolean ackSettings) {
+            this.ackSettings = ackSettings;
         }
 
 
@@ -1154,7 +1160,9 @@ public abstract class Http2TestBase extends TomcatBaseTest {
                 trace.append("0-Settings-Ack\n");
             } else {
                 trace.append("0-Settings-End\n");
-                sendSettings(0,  true);
+                if (ackSettings) {
+                    sendSettings(0,  true);
+                }
             }
         }
 
