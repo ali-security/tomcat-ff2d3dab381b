@@ -483,7 +483,10 @@ class Stream extends AbstractNonZeroStream implements HeaderEmitter {
         if (headerException == null) {
             return;
         }
-
+        // The headers are now known to be invalid. Any remaining header data
+        // for this stream is decoded but discarded so that the error is only
+        // reported once.
+        handler.getHpackDecoder().setHeaderEmitter(Http2UpgradeHandler.HEADER_SINK);
         throw headerException;
     }
 
