@@ -269,6 +269,94 @@ public class TestChunkedInputFilter extends TomcatBaseTest {
     }
 
     @Test
+    public void testTrailerHeaderNameNotToken() throws Exception {
+        doTestTrailerHeaderValidation("x@trailer1: TestValue1", false, null);
+    }
+
+    @Test
+    public void testTrailerHeaderNameWithSpace() throws Exception {
+        doTestTrailerHeaderValidation("x-trailer1 : TestValue1", false, null);
+    }
+
+    @Test
+    public void testTrailerHeaderValueControlCharacter() throws Exception {
+        doTestTrailerHeaderValidation("x-trailer1: Test\u0001Value1", false, null);
+    }
+
+    @Test
+    public void testTrailerHeaderValueDelete() throws Exception {
+        doTestTrailerHeaderValidation("x-trailer1: Test\u007fValue1", false, null);
+    }
+
+    @Test
+    public void testTrailerHeaderValueHorizontalTab() throws Exception {
+        doTestTrailerHeaderValidation("x-trailer1: Test\tValue1", true, "nullnull7Test\tValue1TestValue2");
+    }
+
+    private void doTestTrailerHeaderValidation(String trailer, boolean expectPass, String expectedBody)
+            throws Exception {
+        // Setup Tomcat instance
+        Tomcat tomcat = getTomcatInstance();
+
+        // No file system docBase required
+        Context ctx = tomcat.addContext("", null);
+
+        // Configure allowed trailer headers
+        Assert.assertTrue(tomcat.getConnector().setProperty("allowedTrailerHeaders", "x-trailer1,x-trailer2"));
+
+        EchoHeaderServlet servlet = new EchoHeaderServlet(expectPass);
+        Tomcat.addServlet(ctx, "servlet", servlet);
+        ctx.addServletMappingDecoded("/", "servlet");
+
+        tomcat.start();
+
+        String[] request = new String[]{
+            "POST /echo-params.jsp HTTP/1.1" + SimpleHttpClient.CRLF +
+            "Host: any" + SimpleHttpClient.CRLF +
+            "Transfer-encoding: chunked" + SimpleHttpClient.CRLF +
+            "Content-Type: application/x-www-form-urlencoded" +
+                    SimpleHttpClient.CRLF +
+            "Connection: close" + SimpleHttpClient.CRLF +
+            SimpleHttpClient.CRLF +
+            "3" + SimpleHttpClient.CRLF +
+            "a=0" + SimpleHttpClient.CRLF +
+            "4" + SimpleHttpClient.CRLF +
+            "&b=1" + SimpleHttpClient.CRLF +
+            "0" + SimpleHttpClient.CRLF +
+            trailer + SimpleHttpClient.CRLF +
+            "x-trailer2: TestValue2" + SimpleHttpClient.CRLF +
+            SimpleHttpClient.CRLF };
+
+        TrailerClient client =
+                new TrailerClient(tomcat.getConnector().getLocalPort());
+        client.setRequest(request);
+
+        client.connect();
+        Exception processException = null;
+        try {
+            client.processRequest();
+        } catch (Exception e) {
+            // Socket was probably closed before client had a chance to read
+            // response
+            processException = e;
+        }
+
+        if (expectPass) {
+            Assert.assertNull(processException);
+            Assert.assertTrue(client.getResponseLine(), client.isResponse200());
+            Assert.assertEquals(expectedBody, client.getResponseBody());
+            Assert.assertFalse(servlet.getExceptionDuringRead());
+        } else {
+            // The invalid trailer header must be rejected rather than being
+            // silently accepted (or ignored) and the request processed
+            Assert.assertTrue(servlet.getExceptionDuringRead());
+            if (processException == null) {
+                Assert.assertFalse(client.getResponseLine(), client.isResponse200());
+            }
+        }
+    }
+
+    @Test
     public void testNoTrailingHeaders() throws Exception {
         // Setup Tomcat instance
         Tomcat tomcat = getTomcatInstance();
